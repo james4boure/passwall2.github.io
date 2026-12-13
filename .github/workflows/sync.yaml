@@ -31,20 +31,20 @@ jobs:
           latest_timestamp=0
 
           while IFS= read -r -d '' file; do
-            [[ "$file" == *.txt && "$file" != "uploads/2026/12/laster.txt" ]] || continue
+            [[ "$file" == *.txt && "$file" != "uploads/laster.txt" ]] || continue
             timestamp="$(git log -1 --format=%ct -- "$file")"
             if [[ -n "$timestamp" && "$timestamp" -gt "$latest_timestamp" ]]; then
               latest_file="$file"
               latest_timestamp="$timestamp"
             fi
-          done < <(git ls-files -z -- uploads/2026/12)
+          done < <(git ls-files -z -- uploads/)
 
           if [[ -z "$latest_file" ]]; then
-            echo "No source .txt file found under uploads/2026/12" >&2
+            echo "No source .txt file found under uploads" >&2
             exit 1
           fi
 
-          target="uploads/2026/12/laster.txt"
+          target="uploads/laster.txt"
           cp -- "$latest_file" "$target"
           git add -- "$target"
 
