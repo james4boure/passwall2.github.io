@@ -1,0 +1,56 @@
+name: Sync upstream and update laster.txt
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync with upstream
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api --method POST "repos/${GITHUB_REPOSITORY}/merge-upstream" --field branch=main
+
+      - name: Check out updated fork
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update laster.txt
+        shell: bash
+        run: |
+          git pull --ff-only origin main
+
+          latest_file=""
+          latest_timestamp=0
+
+          while IFS= read -r -d '' file; do
+            [[ "$file" == *.txt && "$file" != "uploads/laster.txt" ]] || continue
+            timestamp="$(git log -1 --format=%ct -- "$file")"
+            if [[ -n "$timestamp" && "$timestamp" -gt "$latest_timestamp" ]]; then
+              latest_file="$file"
+              latest_timestamp="$timestamp"
+            fi
+          done < <(git ls-files -z -- uploads)
+
+          if [[ -z "$latest_file" ]]; then
+            echo "No source .txt file found under uploads/2026/12" >&2
+            exit 1
+          fi
+
+          target="uploads/laster.txt"
+          cp -- "$latest_file" "$target"
+          git add -- "$target"
+
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Update laster.txt"
+            git push origin HEAD:main
+          fi
