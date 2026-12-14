@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  UPSTREAM_REPOSITORY: /passwall2.github.io
+  UPSTREAM_REPOSITORY: passwall2/passwall2.github.io
   UPSTREAM_BRANCH: main
   TARGET_BRANCH: main
 
