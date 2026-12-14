@@ -34,24 +34,40 @@ jobs:
 
           git push origin ${{ env.TARGET_BRANCH }}
 
-      - name: Publish sorted TXT files to latest-txt branch
+      - name: Publish latest day's TXT files to latest-txt branch
         shell: bash
         run: |
+          source_dir="uploads/2026/12"
           temp_dir="$RUNNER_TEMP/latest-txt-files"
           mkdir -p "$temp_dir"
 
-          mapfile -d '' source_files < <(git ls-files -z -- uploads/ | LC_ALL=C sort -z -r)
-          index=0
+          mapfile -d '' source_files < <(git ls-files -z -- "$source_dir/" | LC_ALL=C sort -z)
+          latest_date=""
 
           for file in "${source_files[@]}"; do
             [[ "$file" == *.txt ]] || continue
-            [[ "$file" == "uploads/laster.txt" || "$file" =~ ^uploads/laster[0-9]+\.txt$ ]] && continue
+            if [[ "$file" =~ -([0-9]{8})\.txt$ ]]; then
+              date="${BASH_REMATCH[1]}"
+              if [[ -z "$latest_date" || "$date" > "$latest_date" ]]; then
+                latest_date="$date"
+              fi
+            fi
+          done
+
+          if [[ -z "$latest_date" ]]; then
+            echo "No dated .txt files found under $source_dir" >&2
+            exit 1
+          fi
+
+          index=0
+          for file in "${source_files[@]}"; do
+            [[ "$file" == *.txt && "$file" =~ -${latest_date}\.txt$ ]] || continue
             index=$((index + 1))
             cp -- "$file" "$temp_dir/laster${index}.txt"
           done
 
           if [[ "$index" -eq 0 ]]; then
-            echo "No source .txt files found under uploads" >&2
+            echo "No .txt files found for latest date $latest_date under $source_dir" >&2
             exit 1
           fi
 
@@ -81,7 +97,7 @@ jobs:
           git add -- uploads/
 
           if ! git diff --cached --quiet; then
-            git commit -m "Update numbered TXT files"
+            git commit -m "Update latest-day numbered TXT files"
             git push origin HEAD:refs/heads/latest-txt
           elif [[ "$branch_exists" == false ]]; then
             git push origin HEAD:refs/heads/latest-txt
