@@ -37,7 +37,7 @@ jobs:
       - name: Publish latest day's TXT files to latest-txt branch
         shell: bash
         run: |
-          source_dir="uploads/2026/12"
+          source_dir="uploads"
           temp_dir="$RUNNER_TEMP/latest-txt-files"
           mkdir -p "$temp_dir"
 
