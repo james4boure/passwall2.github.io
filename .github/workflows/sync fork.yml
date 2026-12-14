@@ -33,3 +33,56 @@ jobs:
           git merge upstream/${{ env.UPSTREAM_BRANCH }}
 
           git push origin ${{ env.TARGET_BRANCH }}
+
+      - name: Publish sorted TXT files to latest-txt branch
+        shell: bash
+        run: |
+          temp_dir="$RUNNER_TEMP/latest-txt-files"
+          mkdir -p "$temp_dir"
+
+          mapfile -d '' source_files < <(git ls-files -z -- uploads/ | LC_ALL=C sort -z)
+          index=0
+
+          for file in "${source_files[@]}"; do
+            [[ "$file" == *.txt ]] || continue
+            [[ "$file" == "uploads/laster.txt" || "$file" =~ ^uploads/laster[0-9]+\.txt$ ]] && continue
+            index=$((index + 1))
+            cp -- "$file" "$temp_dir/laster${index}.txt"
+          done
+
+          if [[ "$index" -eq 0 ]]; then
+            echo "No source .txt files found under uploads" >&2
+            exit 1
+          fi
+
+          refs_file="$RUNNER_TEMP/latest-txt-ref"
+          if ! git ls-remote --heads origin refs/heads/latest-txt > "$refs_file"; then
+            echo "Unable to check whether latest-txt exists on origin" >&2
+            exit 1
+          fi
+
+          if [[ -s "$refs_file" ]]; then
+            git fetch origin refs/heads/latest-txt:refs/remotes/origin/latest-txt
+            git switch --force-create latest-txt refs/remotes/origin/latest-txt
+            branch_exists=true
+          else
+            git switch --create latest-txt
+            branch_exists=false
+          fi
+
+          mapfile -d '' existing_files < <(git ls-files -z -- uploads/)
+          for file in "${existing_files[@]}"; do
+            if [[ "$file" == "uploads/laster.txt" || "$file" =~ ^uploads/laster[0-9]+\.txt$ ]]; then
+              git rm -f -- "$file"
+            fi
+          done
+
+          cp -- "$temp_dir"/laster*.txt uploads/
+          git add -- uploads/
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Update numbered TXT files"
+            git push origin HEAD:refs/heads/latest-txt
+          elif [[ "$branch_exists" == false ]]; then
+            git push origin HEAD:refs/heads/latest-txt
+          fi
