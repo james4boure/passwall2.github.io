@@ -33,48 +33,50 @@ jobs:
           git merge --no-edit upstream/main
           git push origin HEAD:main
 
-      - name: Copy latest dated TXT to uploads root
+      - name: Copy all TXT files to sequential laster names
         shell: bash
         run: |
           set -euo pipefail
 
           source_dir="uploads"
           mapfile -d '' source_files < <(git ls-files -z -- "$source_dir/" | LC_ALL=C sort -z)
-          latest_date=""
+
+          # Remove only previously generated laster files in the uploads root.
+          find "$source_dir" -maxdepth 1 -type f -regextype posix-extended \
+            -regex '.*/laster([0-9]*)?\.txt' -delete
+
+          copy_index=0
+          copied_count=0
 
           for file in "${source_files[@]}"; do
             [[ "$file" == *.txt ]] || continue
-            if [[ "$file" =~ -([0-9]{8})\.txt$ ]]; then
-              date="${BASH_REMATCH[1]}"
-              if [[ -z "$latest_date" || "$date" > "$latest_date" ]]; then
-                latest_date="$date"
-              fi
+
+            basename="${file##*/}"
+            [[ "$basename" =~ ^laster([0-9]*)\.txt$ ]] && continue
+
+            if (( copy_index == 0 )); then
+              target="$source_dir/laster.txt"
+            else
+              target="$source_dir/laster${copy_index}.txt"
             fi
+
+            cp -- "$file" "$target"
+            ((copy_index += 1))
+            ((copied_count += 1))
           done
 
-          if [[ -z "$latest_date" ]]; then
-            echo "No dated .txt files found under $source_dir" >&2
+          if (( copied_count == 0 )); then
+            echo "No .txt files found under $source_dir" >&2
             exit 1
           fi
 
-          latest_file=""
-          for file in "${source_files[@]}"; do
-            [[ "$file" == *.txt && "$file" =~ -${latest_date}\.txt$ ]] || continue
-            latest_file="$file"
-          done
-
-          if [[ -z "$latest_file" ]]; then
-            echo "No .txt files found for latest date $latest_date under $source_dir" >&2
-            exit 1
-          fi
-
-          cp -- "$latest_file" "$source_dir/laster.txt"
+          echo "Copied $copied_count TXT files with laster names"
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -- "$source_dir/laster.txt"
+          git add -A -- "$source_dir"
 
           if ! git diff --cached --quiet; then
-            git commit -m "Update latest dated TXT"
+            git commit -m "Update laster TXT copies"
             git push origin HEAD:main
           fi
