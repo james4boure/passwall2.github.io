@@ -2,8 +2,7 @@ name: Sync fork with upstream
 
 on:
   schedule:
-    # 03:30 Asia/Shanghai (UTC+8)
-    - cron: "30 19 * * *"
+    - cron: "0 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -60,20 +59,17 @@ jobs:
             exit 1
           fi
 
-          latest_file=""
           index=0
           for file in "${source_files[@]}"; do
             [[ "$file" == *.txt && "$file" =~ -${latest_date}\.txt$ ]] || continue
-            latest_file="$file"
             index=$((index + 1))
             cp -- "$file" "$temp_dir/laster${index}.txt"
           done
 
-          if [[ "$index" -eq 0 || -z "$latest_file" ]]; then
+          if [[ "$index" -eq 0 ]]; then
             echo "No .txt files found for latest date $latest_date under $source_dir" >&2
             exit 1
           fi
-          cp -- "$latest_file" "$temp_dir/laster.txt"
 
           refs_file="$RUNNER_TEMP/latest-txt-ref"
           if ! git ls-remote --heads origin refs/heads/latest-txt > "$refs_file"; then
@@ -105,13 +101,4 @@ jobs:
             git push origin HEAD:refs/heads/latest-txt
           elif [[ "$branch_exists" == false ]]; then
             git push origin HEAD:refs/heads/latest-txt
-          fi
-
-          git switch "$TARGET_BRANCH"
-          cp -- "$temp_dir/laster.txt" laster.txt
-          git add -- laster.txt
-
-          if ! git diff --cached --quiet; then
-            git commit -m "Update root latest TXT file"
-            git push origin "$TARGET_BRANCH"
           fi

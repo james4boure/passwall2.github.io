@@ -1,0 +1,66 @@
+name: Update latest TXT
+
+on:
+  schedule:
+    # 03:30 Asia/Shanghai (UTC+8)
+    - cron: "30 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-latest:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Copy latest dated TXT to uploads root
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          source_dir="uploads"
+          mapfile -d '' source_files < <(git ls-files -z -- "$source_dir/" | LC_ALL=C sort -z)
+          latest_date=""
+
+          for file in "${source_files[@]}"; do
+            [[ "$file" == *.txt ]] || continue
+            if [[ "$file" =~ -([0-9]{8})\.txt$ ]]; then
+              date="${BASH_REMATCH[1]}"
+              if [[ -z "$latest_date" || "$date" > "$latest_date" ]]; then
+                latest_date="$date"
+              fi
+            fi
+          done
+
+          if [[ -z "$latest_date" ]]; then
+            echo "No dated .txt files found under $source_dir" >&2
+            exit 1
+          fi
+
+          latest_file=""
+          for file in "${source_files[@]}"; do
+            [[ "$file" == *.txt && "$file" =~ -${latest_date}\.txt$ ]] || continue
+            latest_file="$file"
+          done
+
+          if [[ -z "$latest_file" ]]; then
+            echo "No .txt files found for latest date $latest_date under $source_dir" >&2
+            exit 1
+          fi
+
+          cp -- "$latest_file" "$source_dir/laster.txt"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -- "$source_dir/laster.txt"
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Update latest dated TXT"
+            git push origin HEAD:main
+          fi
